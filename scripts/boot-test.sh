@@ -12,10 +12,12 @@ if [ ! -f "$KERNEL" ]; then
     exit 1
 fi
 
-# -display none: no window. -serial file: capture the kernel's serial log.
-# Kill QEMU after a few seconds; a correct kernel idles forever on HLT.
-timeout 6 qemu-system-i386 -kernel "$KERNEL" -m 64M \
-    -display none -serial "file:$LOG" >/dev/null 2>&1
+# -display none: no window. -serial stdio: COM1 is wired to our stdin/stdout,
+# so we can both capture the boot log and drive the interactive shell. After
+# boot settles we type `help`; a correct kernel keeps running until timeout.
+{ sleep 2; printf 'help\n'; sleep 1; } | \
+    timeout 6 qemu-system-i386 -kernel "$KERNEL" -m 64M \
+    -display none -serial stdio -monitor none >"$LOG" 2>&1
 
 echo "----- serial output -----"
 cat "$LOG"
@@ -38,7 +40,9 @@ check "frames total"                    "physical memory manager initialised"
 check "paging] enabled"                 "paging enabled"
 check "heap-ok"                          "kernel heap allocation"
 check "IRQ0 fired"                       "timer interrupt firing"
-check "boot complete"                    "reached idle with timer ticks"
+check "boot complete"                    "boot reached completion"
+check "minimal-os>"                      "interactive shell prompt shown"
+check "available commands"               "shell ran a command over serial"
 
 rm -f "$LOG"
 [ "$fail" -eq 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"

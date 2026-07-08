@@ -17,6 +17,7 @@
 #include "timer.h"
 #include "keyboard.h"
 #include "vga.h"
+#include "shell.h"
 
 static void banner(void) {
     vga_set_color(VGA_LIGHT_CYAN, VGA_BLACK);
@@ -70,8 +71,8 @@ void kernel_main(uint32_t magic, uint32_t mbi_addr) {
     kputs("[irq]  timer (IRQ0) and keyboard (IRQ1) registered\n");
 
     __asm__ volatile("sti");
-    kputs("\n[boot] interrupts enabled. Waiting for timer, then idle...\n");
-    kputs("[boot] type on the keyboard to see IRQ1 echo characters.\n\n");
+    kputs("\n[boot] interrupts enabled. Waiting for the timer...\n");
+    kputs("[boot] an interactive shell starts once boot completes.\n\n");
 
     /* Block on HLT until the timer has clearly been firing (~1 second at
        100 Hz). Each HLT wakes on the next interrupt. */
@@ -79,10 +80,8 @@ void kernel_main(uint32_t magic, uint32_t mbi_addr) {
         __asm__ volatile("hlt");
 
     vga_set_color(VGA_LIGHT_GREEN, VGA_BLACK);
-    kprintf("[boot] boot complete: %u timer ticks elapsed, kernel idle.\n",
-            timer_ticks());
+    kprintf("[boot] boot complete: %u timer ticks elapsed.\n", timer_ticks());
     vga_set_color(VGA_LIGHT_GREY, VGA_BLACK);
 
-    for (;;)
-        __asm__ volatile("hlt");
+    shell_run();   /* hand off to the interactive shell; never returns */
 }

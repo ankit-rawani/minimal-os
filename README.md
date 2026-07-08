@@ -21,10 +21,16 @@ kernel under QEMU with no bootloader of its own.
 [irq]  timer (IRQ0) and keyboard (IRQ1) registered
 [timer] IRQ0 fired: PIT is ticking
 
-[boot] interrupts enabled. Waiting for timer, then idle...
-[boot] type on the keyboard to see IRQ1 echo characters.
+[boot] interrupts enabled. Waiting for the timer...
+[boot] an interactive shell starts once boot completes.
 [timer] reached 100 ticks
-[boot] boot complete: 101 timer ticks elapsed, kernel idle.
+[boot] boot complete: 101 timer ticks elapsed.
+
+interactive shell ready. type 'help'.
+minimal-os> mem
+frames: 334/16352 used, 64072 KiB free
+heap:   16 bytes used
+minimal-os>
 ```
 
 ## Features
@@ -42,7 +48,14 @@ kernel under QEMU with no bootloader of its own.
 - 8259 PIC remapped so hardware IRQs land on vectors 32–47 instead of colliding
   with the exception vectors.
 - Interrupt-driven **PIT timer** (IRQ0, 100 Hz) and **PS/2 keyboard** (IRQ1,
-  echoes typed characters).
+  with Shift/Caps Lock and a buffered scancode→ASCII translation).
+
+**Interactive shell**
+- A small command shell reads lines from either the keyboard or the serial
+  port, so it works both in the QEMU window and over `-serial stdio`.
+- Line editing with backspace and a blinking hardware cursor.
+- Built-ins that exercise the kernel's own subsystems: `help`, `clear`, `mem`,
+  `uptime`, `echo`, `reboot`.
 
 **Memory management**
 - Physical memory manager: a bitmap frame allocator built from the Multiboot
@@ -65,8 +78,9 @@ make test   # headless boot test: asserts the kernel hit every milestone
 make clean
 ```
 
-`make run` opens a QEMU window; type on the keyboard and the kernel echoes the
-characters, driven entirely by the IRQ1 handler.
+`make run` opens a QEMU window and drops you at the `minimal-os>` shell prompt
+once boot finishes; type `help` to list commands. The shell is also live on the
+serial terminal, so you can drive it straight from the console `make run` runs in.
 
 ## How it boots
 
@@ -77,7 +91,8 @@ characters, driven entirely by the IRQ1 handler.
    console → GDT → IDT + ISRs + PIC → physical memory → paging → timer +
    keyboard → `sti`.
 3. It runs a short self-check (allocate/free a frame, `kmalloc` a string), waits
-   on `hlt` until the timer IRQ has clearly been firing, then idles.
+   on `hlt` until the timer IRQ has clearly been firing, then hands off to the
+   interactive shell (`shell.c`).
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the register-frame layout,
 the memory map, and per-module detail.
@@ -95,6 +110,7 @@ src/
   isr.c  interrupt.S    exception/IRQ stubs and C dispatch
   pic.c             8259 PIC remap
   timer.c keyboard.c    IRQ-driven drivers
+  shell.c           interactive command shell
   pmm.c             physical frame allocator
   paging.c          paging (4 MiB pages)
   kheap.c           bump-allocator kernel heap

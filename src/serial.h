@@ -8,5 +8,6 @@
 void serial_init(void);
 void serial_putc(char c);
 void serial_write(const char *s);
+int  serial_getc_nonblock(void);   /* received byte, or -1 if none pending */
 
 #endif /* SERIAL_H */

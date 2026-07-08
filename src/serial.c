@@ -31,3 +31,11 @@ void serial_write(const char *s) {
         serial_putc(s[i]);
     }
 }
+
+/* Non-blocking receive: return a byte from COM1, or -1 if none pending. Lets
+   the shell be driven over the serial console (and from the boot test). */
+int serial_getc_nonblock(void) {
+    if (!(inb(COM1 + 5) & 0x01))   /* line status: data ready */
+        return -1;
+    return inb(COM1);
+}

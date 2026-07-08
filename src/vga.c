@@ -1,5 +1,6 @@
 #include "vga.h"
 #include "string.h"
+#include "io.h"
 
 #define VGA_WIDTH  80
 #define VGA_HEIGHT 25
@@ -18,12 +19,20 @@ static inline uint16_t vga_entry(char c, uint8_t col_attr) {
     return (uint16_t)c | ((uint16_t)col_attr << 8);
 }
 
-static void vga_clear(void) {
+/* Move the blinking hardware cursor to (row, col) via the CRTC registers. */
+static void vga_update_cursor(void) {
+    uint16_t pos = (uint16_t)(row * VGA_WIDTH + col);
+    outb(0x3D4, 0x0F); outb(0x3D5, (uint8_t)(pos & 0xFF));
+    outb(0x3D4, 0x0E); outb(0x3D5, (uint8_t)((pos >> 8) & 0xFF));
+}
+
+void vga_clear(void) {
     for (size_t y = 0; y < VGA_HEIGHT; y++)
         for (size_t x = 0; x < VGA_WIDTH; x++)
             buffer[y * VGA_WIDTH + x] = vga_entry(' ', color);
     row = 0;
     col = 0;
+    vga_update_cursor();
 }
 
 void vga_init(void) {
@@ -46,22 +55,30 @@ static void vga_scroll(void) {
 }
 
 void vga_putc(char c) {
-    if (c == '\n') {
+    switch (c) {
+    case '\n':
         col = 0;
         if (++row == VGA_HEIGHT)
             vga_scroll();
-        return;
-    }
-    if (c == '\r') {
+        break;
+    case '\r':
         col = 0;
-        return;
+        break;
+    case '\b':                       /* move cursor left one cell */
+        if (col > 0)
+            col--;
+        else if (row > 0)
+            row--, col = VGA_WIDTH - 1;
+        break;
+    default:
+        buffer[row * VGA_WIDTH + col] = vga_entry(c, color);
+        if (++col == VGA_WIDTH) {
+            col = 0;
+            if (++row == VGA_HEIGHT)
+                vga_scroll();
+        }
     }
-    buffer[row * VGA_WIDTH + col] = vga_entry(c, color);
-    if (++col == VGA_WIDTH) {
-        col = 0;
-        if (++row == VGA_HEIGHT)
-            vga_scroll();
-    }
+    vga_update_cursor();
 }
 
 void vga_write(const char *s) {
